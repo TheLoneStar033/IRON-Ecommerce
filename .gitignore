@@ -1,0 +1,16 @@
+# Compiled classes and Eclipse build output
+build/
+bin/
+*.class
+
+# Real DB configuration (contains the MySQL password): only the .example file is versioned
+src/main/webapp/META-INF/context.xml
+
+# Eclipse workspace-specific files
+.metadata/
+*.launch
+
+# OS / editor files
+Thumbs.db
+desktop.ini
+.DS_Store

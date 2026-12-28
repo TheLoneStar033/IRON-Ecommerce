@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  TEMPLATE: copy this file to context.xml (same folder) and set your MySQL
+  username/password and port. context.xml is in .gitignore, so the real
+  password never ends up in the repository.
+
+  Tomcat container-managed connection pool (DBCP2, bundled in Tomcat 9 lib/tomcat-dbcp.jar).
+  The MySQL driver must be in TOMCAT_HOME/lib.
+-->
+<Context>
+    <Resource name="jdbc/iron"
+              auth="Container"
+              type="javax.sql.DataSource"
+              driverClassName="com.mysql.cj.jdbc.Driver"
+              url="jdbc:mysql://localhost:3306/iron?useUnicode=true&amp;characterEncoding=UTF-8&amp;serverTimezone=Europe/Rome"
+              username="root"
+              password="CHANGE_ME"
+              maxTotal="20"
+              maxIdle="5"
+              minIdle="1"
+              maxWaitMillis="10000"
+              validationQuery="SELECT 1"
+              testOnBorrow="true"
+              removeAbandonedOnBorrow="true"
+              removeAbandonedTimeout="60"/>
+</Context>
