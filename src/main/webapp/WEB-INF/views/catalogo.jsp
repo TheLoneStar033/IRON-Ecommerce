@@ -1,7 +1,6 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"
          import="java.util.List, it.unisa.iron.model.Prodotto, it.unisa.iron.model.Categoria,
                  it.unisa.iron.model.util.HtmlUtil" %>
-<%@ taglib prefix="iron" tagdir="/WEB-INF/tags" %>
 <%
     @SuppressWarnings("unchecked")
     List<Prodotto> prodotti = (List<Prodotto>) request.getAttribute("prodotti");
@@ -63,7 +62,7 @@
     <% } else { %>
         <div class="product-grid">
             <% for (Prodotto p : prodotti) { %>
-                <iron:productCard prodotto="<%= p %>" ritorno="catalogo"/>
+                <% request.setAttribute("prodotto", p); %><jsp:include page="/WEB-INF/fragments/product-card.jsp"/>
             <% } %>
         </div>
     <% } %>

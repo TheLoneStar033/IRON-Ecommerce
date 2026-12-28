@@ -34,8 +34,7 @@ src/main/java/it/unisa/iron/
 src/main/webapp/
   META-INF/context.xml             DataSource jdbc/iron (DBCP2 pool)
   WEB-INF/web.xml                  filter order, session config, 403/404/500 error pages
-  WEB-INF/fragments/               head, header, nav, messages, footer (all via <jsp:include>)
-  WEB-INF/tags/productCard.tag     product card (JSP tag file) used by home and catalog
+  WEB-INF/fragments/               head, header, nav, messages, footer, product-card (all via <jsp:include>)
   WEB-INF/views/                   public pages (reachable only through their servlet)
   WEB-INF/errors/                  403.jsp, 404.jsp, 500.jsp
   admin/                           admin JSPs (protected by AdminFilter)
