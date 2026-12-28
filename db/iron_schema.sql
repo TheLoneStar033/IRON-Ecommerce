@@ -8,14 +8,13 @@ CREATE DATABASE iron CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE iron;
 
 -- ---------------------------------------------------------------------
--- UTENTE  (ER: Utente) - password stored only as salted hash
+-- UTENTE  (ER: Utente) - la password e' salvata solo come hash SHA-256
 -- ---------------------------------------------------------------------
 CREATE TABLE utente (
   id_utente      INT AUTO_INCREMENT PRIMARY KEY,
   username       VARCHAR(50)  NOT NULL UNIQUE,
-  email          VARCHAR(255) NOT NULL UNIQUE,          -- AJAX availability check
-  password_hash  CHAR(128)    NOT NULL,                 -- SHA-512 hex
-  password_salt  CHAR(32)     NOT NULL,                 -- 16 random bytes hex
+  email          VARCHAR(255) NOT NULL UNIQUE,          -- controllo AJAX in registrazione
+  password_hash  CHAR(64)     NOT NULL,                 -- SHA-256 in esadecimale
   nome           VARCHAR(80)  NOT NULL,
   cognome        VARCHAR(80)  NOT NULL,
   is_admin       BOOLEAN      NOT NULL DEFAULT FALSE,

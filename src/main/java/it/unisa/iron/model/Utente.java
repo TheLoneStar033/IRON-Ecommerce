@@ -3,7 +3,10 @@ package it.unisa.iron.model;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
-/** Table utente. passwordHash/passwordSalt are cleared before storing the bean in session. */
+/**
+ * Bean della tabella utente.
+ * Prima di mettere l'utente in sessione si cancella l'hash della password (clearCredentials).
+ */
 public class Utente implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -12,7 +15,6 @@ public class Utente implements Serializable {
     private String username;
     private String email;
     private String passwordHash;
-    private String passwordSalt;
     private String nome;
     private String cognome;
     private boolean admin;
@@ -33,9 +35,6 @@ public class Utente implements Serializable {
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 
-    public String getPasswordSalt() { return passwordSalt; }
-    public void setPasswordSalt(String passwordSalt) { this.passwordSalt = passwordSalt; }
-
     public String getNome() { return nome; }
     public void setNome(String nome) { this.nome = nome; }
 
@@ -48,9 +47,8 @@ public class Utente implements Serializable {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 
-    /** Removes credentials so the bean can safely live in the HTTP session. */
+    /** Toglie l'hash della password: l'utente in sessione non deve contenerlo. */
     public void clearCredentials() {
         this.passwordHash = null;
-        this.passwordSalt = null;
     }
 }

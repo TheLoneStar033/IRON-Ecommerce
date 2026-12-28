@@ -19,16 +19,15 @@ import javax.sql.DataSource;
 import it.unisa.iron.model.Utente;
 
 /**
- * JDBC persistence for utente.
- *
- * Passwords: the bean carries passwordHash/passwordSalt already computed by
- * PasswordUtil. doSaveOrUpdate never touches credentials or the admin flag;
- * use doUpdatePassword to change a password.
+ * DAO della tabella utente (JDBC con PreparedStatement).
+ * La password arriva già cifrata (PasswordUtil.hash). doSaveOrUpdate non modifica
+ * mai la password né il flag admin: per la password c'è doUpdatePassword.
  */
 public class UtenteDAO implements GenericDAO<Utente, Integer> {
 
     private static final String TABLE = "utente";
 
+    // ordinamenti ammessi per doRetrieveAll: niente testo libero nella query
     private static final Set<String> ORDER_WHITELIST = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "id_utente", "cognome", "cognome DESC", "email", "created_at", "created_at DESC")));
     private static final String DEFAULT_ORDER = "cognome";
@@ -44,25 +43,21 @@ public class UtenteDAO implements GenericDAO<Utente, Integer> {
     }
 
     /**
-     * Inserts a new user.
-     *
-     * @throws SQLIntegrityConstraintViolationException if email or username already exist
-     *         (UNIQUE constraints): callers turn it into an inline form error.
+     * Inserisce un nuovo utente.
+     * Se email o username esistono già, MySQL lancia SQLIntegrityConstraintViolationException (vincolo UNIQUE).
      */
     @Override
     public void doSave(Utente u) throws SQLException {
         String sql = "INSERT INTO " + TABLE
-                + " (username, email, password_hash, password_salt, nome, cognome, is_admin)"
-                + " VALUES (?, ?, ?, ?, ?, ?, ?)";
+                + " (username, email, password_hash, nome, cognome, is_admin) VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection con = ds.getConnection();
              PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, u.getUsername());
             ps.setString(2, u.getEmail());
             ps.setString(3, u.getPasswordHash());
-            ps.setString(4, u.getPasswordSalt());
-            ps.setString(5, u.getNome());
-            ps.setString(6, u.getCognome());
-            ps.setBoolean(7, u.isAdmin());
+            ps.setString(4, u.getNome());
+            ps.setString(5, u.getCognome());
+            ps.setBoolean(6, u.isAdmin());
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (keys.next()) {
@@ -72,7 +67,7 @@ public class UtenteDAO implements GenericDAO<Utente, Integer> {
         }
     }
 
-    /** INSERT for a new bean; otherwise updates profile data (username, email, nome, cognome). */
+    /** Nuovo utente -> INSERT; utente esistente -> aggiorna i dati del profilo. */
     @Override
     public void doSaveOrUpdate(Utente u) throws SQLException {
         if (u.getIdUtente() <= 0) {
@@ -91,15 +86,11 @@ public class UtenteDAO implements GenericDAO<Utente, Integer> {
         }
     }
 
-    /**
-     * Hard delete. A user who has placed orders cannot be deleted
-     * (ordine.id_utente ON DELETE RESTRICT): in that case returns false.
-     */
+    /** Cancella l'utente. Se ha fatto ordini il database lo impedisce (ON DELETE RESTRICT): restituisce false. */
     @Override
     public boolean doDelete(Integer idUtente) throws SQLException {
-        String sql = "DELETE FROM " + TABLE + " WHERE id_utente = ?";
         try (Connection con = ds.getConnection();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+             PreparedStatement ps = con.prepareStatement("DELETE FROM " + TABLE + " WHERE id_utente = ?")) {
             ps.setInt(1, idUtente);
             return ps.executeUpdate() > 0;
         } catch (SQLIntegrityConstraintViolationException e) {
@@ -109,9 +100,8 @@ public class UtenteDAO implements GenericDAO<Utente, Integer> {
 
     @Override
     public Utente doRetrieveByKey(Integer idUtente) throws SQLException {
-        String sql = "SELECT * FROM " + TABLE + " WHERE id_utente = ?";
         try (Connection con = ds.getConnection();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+             PreparedStatement ps = con.prepareStatement("SELECT * FROM " + TABLE + " WHERE id_utente = ?")) {
             ps.setInt(1, idUtente);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? map(rs) : null;
@@ -122,7 +112,7 @@ public class UtenteDAO implements GenericDAO<Utente, Integer> {
     @Override
     public List<Utente> doRetrieveByCond(String condition, Object... params) throws SQLException {
         if (condition == null || condition.trim().isEmpty() || condition.contains(";")) {
-            throw new IllegalArgumentException("Invalid condition");
+            throw new IllegalArgumentException("Condizione non valida");
         }
         String sql = "SELECT * FROM " + TABLE + " WHERE " + condition + " ORDER BY " + DEFAULT_ORDER;
         try (Connection con = ds.getConnection();
@@ -137,18 +127,16 @@ public class UtenteDAO implements GenericDAO<Utente, Integer> {
     @Override
     public List<Utente> doRetrieveAll(String order) throws SQLException {
         String orderBy = (order != null && ORDER_WHITELIST.contains(order)) ? order : DEFAULT_ORDER;
-        String sql = "SELECT * FROM " + TABLE + " ORDER BY " + orderBy;
         try (Connection con = ds.getConnection();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+             PreparedStatement ps = con.prepareStatement("SELECT * FROM " + TABLE + " ORDER BY " + orderBy)) {
             return mapAll(ps);
         }
     }
 
-    /** @return the user including hash and salt (for password verification), or null. */
+    /** Per il login: restituisce l'utente con l'hash della password, oppure null. */
     public Utente doRetrieveByEmail(String email) throws SQLException {
-        String sql = "SELECT * FROM " + TABLE + " WHERE email = ?";
         try (Connection con = ds.getConnection();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+             PreparedStatement ps = con.prepareStatement("SELECT * FROM " + TABLE + " WHERE email = ?")) {
             ps.setString(1, email);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? map(rs) : null;
@@ -156,35 +144,32 @@ public class UtenteDAO implements GenericDAO<Utente, Integer> {
         }
     }
 
-    /** For the AJAX availability check and server-side validation. */
+    /** Per il controllo AJAX in registrazione: l'email è già usata? */
     public boolean isEmailRegistrata(String email) throws SQLException {
-        return exists("email", email);
+        return esiste("SELECT 1 FROM " + TABLE + " WHERE email = ?", email);
     }
 
-    /** For the AJAX availability check and server-side validation. */
+    /** Per il controllo AJAX in registrazione: lo username è già usato? */
     public boolean isUsernameRegistrato(String username) throws SQLException {
-        return exists("username", username);
+        return esiste("SELECT 1 FROM " + TABLE + " WHERE username = ?", username);
     }
 
-    public void doUpdatePassword(int idUtente, String passwordHash, String passwordSalt) throws SQLException {
-        String sql = "UPDATE " + TABLE + " SET password_hash = ?, password_salt = ? WHERE id_utente = ?";
+    /** Cambio password: riceve il nuovo hash già calcolato. */
+    public void doUpdatePassword(int idUtente, String passwordHash) throws SQLException {
         try (Connection con = ds.getConnection();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+             PreparedStatement ps = con.prepareStatement("UPDATE " + TABLE + " SET password_hash = ? WHERE id_utente = ?")) {
             ps.setString(1, passwordHash);
-            ps.setString(2, passwordSalt);
-            ps.setInt(3, idUtente);
+            ps.setInt(2, idUtente);
             ps.executeUpdate();
         }
     }
 
-    // ------------------------------------------------------------------ helpers
+    // ------------------------------------------------------------------ metodi di supporto
 
-    /** column is always a constant from this class, never user input. */
-    private boolean exists(String column, String value) throws SQLException {
-        String sql = "SELECT 1 FROM " + TABLE + " WHERE " + column + " = ?";
+    private boolean esiste(String sql, String valore) throws SQLException {
         try (Connection con = ds.getConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
-            ps.setString(1, value);
+            ps.setString(1, valore);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next();
             }
@@ -207,7 +192,6 @@ public class UtenteDAO implements GenericDAO<Utente, Integer> {
         u.setUsername(rs.getString("username"));
         u.setEmail(rs.getString("email"));
         u.setPasswordHash(rs.getString("password_hash"));
-        u.setPasswordSalt(rs.getString("password_salt"));
         u.setNome(rs.getString("nome"));
         u.setCognome(rs.getString("cognome"));
         u.setAdmin(rs.getBoolean("is_admin"));

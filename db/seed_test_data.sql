@@ -8,11 +8,11 @@
 -- =====================================================================
 USE iron;
 
-INSERT INTO utente (username, email, password_hash, password_salt, nome, cognome, is_admin)
-VALUES ('admin', 'admin@iron.test', 'a3dcdc9b87c6db748705e468d813fb6aafd65b2a8cc6498285f5d87b419843946e5595615bb5e113064a38edd1dc1035b651a88bc6ce843f4fe05db3fc762fec', '57efed4b94d442e8d2914c7359b98235', 'Admin', 'Iron', TRUE);
+INSERT INTO utente (username, email, password_hash, nome, cognome, is_admin)
+VALUES ('admin', 'admin@iron.test', 'a2ef5e8e0d509181eb5a58c44494555a44bc2db13d71b862e86b6d8400ec0c64', 'Admin', 'Iron', TRUE);
 
-INSERT INTO utente (username, email, password_hash, password_salt, nome, cognome, is_admin)
-VALUES ('mario', 'utente@iron.test', 'fc5e79e817d584cf7840f782214f9a8ea0a54795c4646fae9dc2cff21a7a3eddc67fb60d2664a0f52aaf358df4729e6ccf14ebe07062ac33162168c962c1529f', '050760db8a73e0c74f0b6282b8604dc8', 'Mario', 'Rossi', FALSE);
+INSERT INTO utente (username, email, password_hash, nome, cognome, is_admin)
+VALUES ('mario', 'utente@iron.test', '95993ec15524247d620ca037c49cea0058c3215fafc8412d51756802d94e734f', 'Mario', 'Rossi', FALSE);
 
 INSERT INTO prodotto (id_categoria, nome, descrizione, prezzo, iva, disponibilita) VALUES
  (1, 'Scheda video RTX 4070 12GB',      'GPU NVIDIA GeForce RTX 4070, 12GB GDDR6X', 549.00, 22.00, 10),

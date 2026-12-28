@@ -96,9 +96,7 @@ public class RegistrazioneServlet extends HttpServlet {
             utente.setUsername(username);
             utente.setEmail(email);
             utente.setAdmin(false);
-            String salt = PasswordUtil.newSalt();
-            utente.setPasswordSalt(salt);
-            utente.setPasswordHash(PasswordUtil.hash(password, salt));
+            utente.setPasswordHash(PasswordUtil.hash(password));   // nel DB va solo l'hash SHA-256
             dao.doSave(utente);
 
             utente.clearCredentials();

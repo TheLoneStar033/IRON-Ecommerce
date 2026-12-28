@@ -161,8 +161,8 @@ public class ProfiloServlet extends HttpServlet {
         String conferma = request.getParameter("password_conferma");
 
         UtenteDAO dao = new UtenteDAO();
-        Utente db = dao.doRetrieveByKey(sessione.getIdUtente());   // includes hash and salt
-        if (db == null || !PasswordUtil.verify(attuale, db.getPasswordSalt(), db.getPasswordHash())) {
+        Utente db = dao.doRetrieveByKey(sessione.getIdUtente());   // dal DB, con l'hash della password
+        if (db == null || !PasswordUtil.verifica(attuale, db.getPasswordHash())) {
             errori.put("password_attuale", "La password attuale non è corretta.");
         }
         if (!Validator.isPassword(nuova)) {
@@ -176,8 +176,7 @@ public class ProfiloServlet extends HttpServlet {
         if (!errori.isEmpty()) {
             return;
         }
-        String salt = PasswordUtil.newSalt();
-        dao.doUpdatePassword(sessione.getIdUtente(), PasswordUtil.hash(nuova, salt), salt);
+        dao.doUpdatePassword(sessione.getIdUtente(), PasswordUtil.hash(nuova));
         request.changeSessionId();   // credentials changed -> new session id
         flash(request, SessionKeys.FLASH_SUCCESS, "Password modificata.");
     }

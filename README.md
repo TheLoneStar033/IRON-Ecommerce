@@ -30,7 +30,7 @@ src/main/java/it/unisa/iron/
                                    FormDati = shared address/payment validation
   control/admin/                   servlets mapped to /admin/* (OrdiniAdminServlet, ProdottiAdminServlet)
   control/filter/                  EncodingFilter (/*), AdminFilter (/admin/*), UserFilter (/account/*)
-  model/util/                      PasswordUtil (PBKDF2), HtmlUtil (XSS escaping), CreateAdminSql
+  model/util/                      PasswordUtil (SHA-256), HtmlUtil (XSS escaping), CreateAdminSql
 src/main/webapp/
   META-INF/context.xml             DataSource jdbc/iron (DBCP2 pool)
   WEB-INF/web.xml                  filter order, session config, 403/404/500 error pages

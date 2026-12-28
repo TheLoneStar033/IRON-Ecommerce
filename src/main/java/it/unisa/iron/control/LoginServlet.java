@@ -50,7 +50,7 @@ public class LoginServlet extends HttpServlet {
         }
 
         if (utente == null
-                || !PasswordUtil.verify(password, utente.getPasswordSalt(), utente.getPasswordHash())) {
+                || !PasswordUtil.verifica(password, utente.getPasswordHash())) {
             showError(request, response, email, "Email o password non corretti.");
             return;
         }
