@@ -10,13 +10,6 @@
         <welcome-file>index.jsp</welcome-file>
     </welcome-file-list>
 
-    <!-- Folder for uploaded product images, OUTSIDE the webapp so they survive redeploys.
-         Empty = <user home>/iron-uploads. Can be overridden with -Diron.uploadDir=... -->
-    <context-param>
-        <param-name>iron.uploadDir</param-name>
-        <param-value></param-value>
-    </context-param>
-
     <!-- JNDI DataSource defined in META-INF/context.xml -->
     <resource-ref>
         <description>IRON MySQL connection pool</description>

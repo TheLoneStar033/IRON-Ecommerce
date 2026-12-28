@@ -1,8 +1,7 @@
 package it.unisa.iron.control.admin;
 
+import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.PushbackInputStream;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.Arrays;
@@ -10,6 +9,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.MultipartConfig;
@@ -23,34 +23,42 @@ import it.unisa.iron.control.SessionKeys;
 import it.unisa.iron.model.Categoria;
 import it.unisa.iron.model.Prodotto;
 import it.unisa.iron.model.dao.ProdottoDAO;
-import it.unisa.iron.model.util.ImmaginiStore;
 import it.unisa.iron.model.util.Validator;
 
 /**
- * Admin product management (protected by AdminFilter on /admin/*).
+ * Gestione prodotti dell'amministratore (protetta da AdminFilter su /admin/*).
  *
- * GET  /admin/prodotti                    product list
- * GET  /admin/prodotti?azione=nuovo       empty form
- * GET  /admin/prodotti?azione=modifica&amp;id=5  form filled with the product
- * POST action=salva (multipart/form-data) creates or updates, with optional image
- * POST action=elimina                     soft delete (is_deleted = TRUE)
- * Every POST ends with a redirect (Post/Redirect/Get) and an inline message;
- * a form with errors is shown again with one message per field.
+ * GET  /admin/prodotti                         elenco prodotti
+ * GET  /admin/prodotti?azione=nuovo            form vuoto
+ * GET  /admin/prodotti?azione=modifica&amp;id=5    form con i dati del prodotto
+ * POST action=salva (multipart/form-data)      crea o modifica, con immagine facoltativa
+ * POST action=elimina                          eliminazione "soft" (is_deleted = TRUE)
  *
- * Image upload uses the standard Servlet 3 Part API (no external library).
+ * Le immagini vengono salvate nella cartella images/ della webapp
+ * (getServletContext().getRealPath), con un nome casuale; nel database va il
+ * percorso, es. "images/3f2a....png".
  */
 @WebServlet("/admin/prodotti")
-@MultipartConfig(maxFileSize = ProdottiAdminServlet.MAX_IMMAGINE, maxRequestSize = ProdottiAdminServlet.MAX_IMMAGINE + 100_000)
+@MultipartConfig(maxFileSize = 2 * 1024 * 1024, maxRequestSize = 3 * 1024 * 1024)   // immagine max 2 MB
 public class ProdottiAdminServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
-    static final int MAX_IMMAGINE = 2 * 1024 * 1024;   // 2 MB
     private static final String FORM = "/admin/prodotto-form.jsp";
+    private static final String CARTELLA_IMMAGINI = "images";
 
-    /** Italian VAT rates offered in the form. */
+    /** Aliquote IVA proposte nel form. */
     public static final List<BigDecimal> ALIQUOTE_IVA = Collections.unmodifiableList(Arrays.asList(
             new BigDecimal("22.00"), new BigDecimal("10.00"), new BigDecimal("5.00"),
             new BigDecimal("4.00"), new BigDecimal("0.00")));
+
+    /** Tipi di immagine accettati -> estensione del file salvato. */
+    private static final Map<String, String> TIPI_IMMAGINE = new HashMap<>();
+    static {
+        TIPI_IMMAGINE.put("image/jpeg", "jpg");
+        TIPI_IMMAGINE.put("image/png", "png");
+        TIPI_IMMAGINE.put("image/gif", "gif");
+        TIPI_IMMAGINE.put("image/webp", "webp");
+    }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -81,11 +89,11 @@ public class ProdottiAdminServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         String lista = request.getContextPath() + "/admin/prodotti";
-        boolean multipart = request.getContentType() != null
-                && request.getContentType().toLowerCase().startsWith("multipart/form-data");
+        String contentType = request.getContentType();
+        boolean multipart = contentType != null && contentType.toLowerCase().startsWith("multipart/form-data");
         if (multipart) {
             try {
-                request.getParts();   // parse now: a too-large file must become an inline error, not a 500
+                request.getParts();   // se il file supera i 2 MB qui viene lanciata IllegalStateException
             } catch (IllegalStateException e) {
                 request.getSession().setAttribute(SessionKeys.FLASH_ERROR,
                         "L'immagine supera il limite di 2 MB: il prodotto non è stato salvato.");
@@ -110,7 +118,7 @@ public class ProdottiAdminServlet extends HttpServlet {
         response.sendRedirect(lista);
     }
 
-    // ------------------------------------------------------------------ save
+    // ------------------------------------------------------------------ salvataggio
 
     private void salva(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException, SQLException {
@@ -130,7 +138,7 @@ public class ProdottiAdminServlet extends HttpServlet {
         }
         String immagineVecchia = p.getImmagine();
 
-        // ---- fields (the bean is filled even when invalid, so the form shows what was typed)
+        // ---- campi del form (il bean si riempie anche se non validi, per rimostrarli nel form)
         String nome = Validator.clean(request.getParameter("nome"));
         p.setNome(nome);
         if (nome.isEmpty() || nome.length() > 150) {
@@ -166,7 +174,7 @@ public class ProdottiAdminServlet extends HttpServlet {
         try {
             iva = new BigDecimal(Validator.clean(request.getParameter("iva"))).setScale(2);
         } catch (NumberFormatException | ArithmeticException e) {
-            // handled below
+            // gestito qui sotto
         }
         if (iva == null || !ALIQUOTE_IVA.contains(iva)) {
             errori.put("iva", "Scegli un'aliquota IVA.");
@@ -181,45 +189,31 @@ public class ProdottiAdminServlet extends HttpServlet {
             p.setDisponibilita(disp);
         }
 
-        // ---- image (optional): validated on its content, stored only if everything else is valid
+        // ---- immagine (facoltativa): si controlla il tipo dichiarato dal browser
         Part file = request.getPart("immagine");
         boolean haFile = file != null && file.getSize() > 0;
-        boolean rimuovi = request.getParameter("rimuovi_immagine") != null;
-        byte[] header = null;
-        PushbackInputStream in = null;
-        if (haFile) {
-            in = new PushbackInputStream(file.getInputStream(), 12);
-            header = new byte[12];
-            int letti = leggi(in, header);
-            in.unread(header, 0, letti);
-            if (letti < 12 || ImmaginiStore.estensione(header) == null) {
-                errori.put("immagine", "Il file non è un'immagine JPEG, PNG, GIF o WebP valida.");
-            }
+        String estensione = haFile ? TIPI_IMMAGINE.get(file.getContentType()) : null;
+        if (haFile && estensione == null) {
+            errori.put("immagine", "Il file deve essere un'immagine JPEG, PNG, GIF o WebP.");
         }
 
         if (!errori.isEmpty()) {
-            if (in != null) {
-                in.close();
-            }
             request.setAttribute(SessionKeys.FORM_ERROR, "Controlla i campi evidenziati: il prodotto non è stato salvato.");
             mostraForm(request, response, p, errori);
             return;
         }
 
-        ImmaginiStore store = ImmaginiStore.get(getServletContext());
         if (haFile) {
-            try (InputStream contenuto = in) {
-                p.setImmagine(store.salva(header, contenuto));
-            }
-        } else if (rimuovi) {
+            p.setImmagine(salvaImmagine(file, estensione));
+        } else if (request.getParameter("rimuovi_immagine") != null) {
             p.setImmagine(null);
         }
 
         new ProdottoDAO().doSaveOrUpdate(p);
 
-        // the old file is removed only after the DB points to the new one
+        // la vecchia immagine si cancella solo dopo aver salvato quella nuova nel database
         if (immagineVecchia != null && !immagineVecchia.equals(p.getImmagine())) {
-            store.elimina(immagineVecchia);
+            eliminaImmagine(immagineVecchia);
         }
         request.getSession().setAttribute(SessionKeys.FLASH_SUCCESS, nuovo
                 ? "Prodotto \u201C" + p.getNome() + "\u201D aggiunto al catalogo."
@@ -238,7 +232,34 @@ public class ProdottiAdminServlet extends HttpServlet {
                 ok ? "Prodotto eliminato dal catalogo." : "Prodotto non trovato o già eliminato.");
     }
 
-    // ------------------------------------------------------------------ helpers
+    // ------------------------------------------------------------------ immagini
+
+    /**
+     * Salva il file nella cartella images/ della webapp con un nome casuale
+     * (così due file "foto.jpg" non si sovrascrivono) e restituisce il percorso per il DB.
+     */
+    private String salvaImmagine(Part file, String estensione) throws IOException {
+        File cartella = new File(getServletContext().getRealPath("/" + CARTELLA_IMMAGINI));
+        if (!cartella.exists()) {
+            cartella.mkdirs();
+        }
+        String nomeFile = UUID.randomUUID() + "." + estensione;
+        file.write(new File(cartella, nomeFile).getAbsolutePath());
+        return CARTELLA_IMMAGINI + "/" + nomeFile;
+    }
+
+    /** Cancella un'immagine caricata in precedenza (solo se è nella cartella images/). */
+    private void eliminaImmagine(String percorso) {
+        if (!percorso.startsWith(CARTELLA_IMMAGINI + "/") || percorso.contains("..")) {
+            return;
+        }
+        File f = new File(getServletContext().getRealPath("/" + percorso));
+        if (f.isFile()) {
+            f.delete();
+        }
+    }
+
+    // ------------------------------------------------------------------ metodi di supporto
 
     private void mostraForm(HttpServletRequest request, HttpServletResponse response,
                             Prodotto p, Map<String, String> errori) throws ServletException, IOException {
@@ -248,7 +269,7 @@ public class ProdottiAdminServlet extends HttpServlet {
         request.getRequestDispatcher(FORM).forward(request, response);
     }
 
-    /** @return the product if it exists and is not deleted, otherwise null */
+    /** Il prodotto se esiste e non è eliminato, altrimenti null. */
     private static Prodotto caricaModificabile(String id) throws SQLException {
         Integer n = parseInt(id);
         if (n == null) {
@@ -271,16 +292,16 @@ public class ProdottiAdminServlet extends HttpServlet {
         return null;
     }
 
-    /** Accepts "549", "549,9", "549.90", "1.234,50"; 0.01 to 999999.99, at most 2 decimals. */
+    /** Accetta "549", "549,9", "549.90", "1.234,50"; da 0,01 a 999.999,99 con al massimo 2 decimali. */
     static BigDecimal parsePrezzo(String s) {
         if (s == null || !s.matches("^[0-9]{1,3}(\\.?[0-9]{3})*([.,][0-9]{1,2})?$")) {
             return null;
         }
         String norm = s;
         if (norm.contains(",")) {
-            norm = norm.replace(".", "").replace(',', '.');        // Italian: 1.234,50
+            norm = norm.replace(".", "").replace(',', '.');        // formato italiano: 1.234,50
         } else if (norm.matches("^[0-9]{1,3}(\\.[0-9]{3})+$")) {
-            norm = norm.replace(".", "");                           // 1.234 = thousands
+            norm = norm.replace(".", "");                           // 1.234 = migliaia
         }
         try {
             BigDecimal v = new BigDecimal(norm).setScale(2);
@@ -288,18 +309,6 @@ public class ProdottiAdminServlet extends HttpServlet {
         } catch (NumberFormatException | ArithmeticException e) {
             return null;
         }
-    }
-
-    private static int leggi(InputStream in, byte[] buf) throws IOException {
-        int tot = 0;
-        while (tot < buf.length) {
-            int n = in.read(buf, tot, buf.length - tot);
-            if (n < 0) {
-                break;
-            }
-            tot += n;
-        }
-        return tot;
     }
 
     private static Integer parseInt(String s) {

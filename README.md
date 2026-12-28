@@ -59,9 +59,8 @@ src/main/webapp/
 - Order status rules live in `Ordine.Stato.puoPassareA`: IN_ELABORAZIONE -> SPEDITO | ANNULLATO,
   SPEDITO -> CONSEGNATO. Cancelling restores the stock in one transaction (`OrdineDAO.doDelete`).
 
-- Product images are uploaded to a folder OUTSIDE the webapp (survives redeploy/Clean):
-  `<user home>/iron-uploads` by default, configurable with the `iron.uploadDir` context-param in web.xml.
-  They are served by ImmagineServlet at `/immagini/<uuid>.<ext>`; only JPEG/PNG/GIF/WebP (checked on content), max 2 MB.
+- Product images are saved in the webapp's `images/` folder (`getServletContext().getRealPath`) with a random name;
+  `prodotto.immagine` stores `images/<uuid>.<ext>`. Only JPEG/PNG/GIF/WebP, max 2 MB. After an Eclipse Clean, re-upload them.
 
 ## Next features
 
