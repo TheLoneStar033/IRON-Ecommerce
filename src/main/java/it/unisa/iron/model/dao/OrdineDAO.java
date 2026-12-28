@@ -14,7 +14,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -28,16 +27,9 @@ import it.unisa.iron.model.Pagamento;
 import it.unisa.iron.model.Spedizione;
 
 /**
- * JDBC persistence for ordine + dettaglio_ordine + spedizione + pagamento.
- *
- * doSaveCompleto places an order in ONE transaction:
- *   1. locks every product row (SELECT ... FOR UPDATE, in id order to avoid deadlocks);
- *   2. checks it still exists and has enough stock;
- *   3. copies name, net price and VAT into the order lines (price snapshot);
- *   4. decrements the stock;
- *   5. computes shipping and total, and compares the total with the one the user saw;
- *   6. inserts ordine, dettaglio_ordine, spedizione, pagamento.
- * Any failure rolls everything back: no half-saved orders, no stock lost.
+ * DAO di ordine + dettaglio_ordine + spedizione + pagamento.
+ * doSaveCompleto salva un ordine in una sola transazione (commit/rollback):
+ * o viene salvato tutto, o non viene salvato niente.
  */
 public class OrdineDAO implements GenericDAO<Ordine, Integer> {
 
@@ -67,87 +59,58 @@ public class OrdineDAO implements GenericDAO<Ordine, Integer> {
     // ================================================================== checkout
 
     /**
-     * Places the order (see class comment). The order must contain: idUtente,
-     * shipping address snapshot, lines with idProdotto + quantita, a Spedizione
-     * with its tipo, and a Pagamento with metodo + riferimento. Everything else
-     * (prices, shipping cost, totals, dates) is computed here.
+     * Salva l'ordine completo in UNA transazione:
+     *   1. per ogni riga toglie i pezzi dal magazzino, solo se ce ne sono abbastanza;
+     *   2. inserisce ordine, righe (dettaglio_ordine), spedizione e pagamento;
+     *   3. commit. Se un prodotto non ha abbastanza scorte -> rollback e nessuna modifica.
      *
-     * @param totaleAtteso the total shown to the user when they confirmed; null = do not check
-     * @return the new order id
-     * @throws CheckoutException for business problems (already rolled back)
+     * L'ordine arriva già completo dalla CheckoutServlet (prezzi, totale, spese, date).
+     *
+     * @return l'id del nuovo ordine, oppure 0 se le scorte non bastano
      */
-    public int doSaveCompleto(Ordine ordine, BigDecimal totaleAtteso) throws SQLException, CheckoutException {
-        List<DettaglioOrdine> righe = new ArrayList<>(ordine.getDettagli());
-        if (righe.isEmpty()) {
-            throw new IllegalArgumentException("Order without lines");
-        }
-        righe.sort(Comparator.comparingInt(DettaglioOrdine::getIdProdotto));
-
+    public int doSaveCompleto(Ordine ordine) throws SQLException {
         try (Connection con = ds.getConnection()) {
-            boolean autoCommit = con.getAutoCommit();
-            con.setAutoCommit(false);
+            con.setAutoCommit(false);   // inizio transazione
             try {
-                bloccaEAggiornaScorte(con, righe);
-
-                BigDecimal subtotale = BigDecimal.ZERO;
-                for (DettaglioOrdine d : righe) {
-                    subtotale = subtotale.add(d.getTotale());
+                if (!scalaScorte(con, ordine.getDettagli())) {
+                    con.rollback();
+                    return 0;
                 }
-                LocalDateTime adesso = LocalDateTime.now();
-                Spedizione sp = ordine.getSpedizione();
-                sp.setSpese(Spedizione.calcolaSpese(sp.getTipo(), subtotale));
-                sp.setConsegnaStimata(Spedizione.stimaConsegna(sp.getTipo(), adesso.toLocalDate()));
-                BigDecimal totale = subtotale.add(sp.getSpese());
-                if (totaleAtteso != null && totale.compareTo(totaleAtteso) != 0) {
-                    throw new CheckoutException(CheckoutException.Motivo.PREZZI_CAMBIATI, null);
-                }
-                ordine.setTotale(totale);
-                ordine.setDataOrdine(adesso);
-                ordine.getPagamento().setImporto(totale);
-                ordine.getPagamento().setDataPagamento(adesso);
-
                 int idOrdine = inserisciOrdine(con, ordine);
-                inserisciDettagli(con, idOrdine, righe);
-                inserisciSpedizione(con, idOrdine, sp);
+                inserisciDettagli(con, idOrdine, ordine.getDettagli());
+                inserisciSpedizione(con, idOrdine, ordine.getSpedizione());
                 inserisciPagamento(con, idOrdine, ordine.getPagamento());
-
-                con.commit();
+                con.commit();           // fine transazione: tutto salvato
                 ordine.setIdOrdine(idOrdine);
-                ordine.setDettagli(righe);
                 return idOrdine;
-            } catch (SQLException | CheckoutException | RuntimeException e) {
-                con.rollback();
+            } catch (SQLException e) {
+                con.rollback();         // errore: annulla tutto
                 throw e;
             } finally {
-                con.setAutoCommit(autoCommit);
+                con.setAutoCommit(true);
             }
         }
     }
 
-    private static void bloccaEAggiornaScorte(Connection con, List<DettaglioOrdine> righe)
-            throws SQLException, CheckoutException {
-        String select = "SELECT nome, prezzo, iva, disponibilita, is_deleted FROM prodotto WHERE id_prodotto = ? FOR UPDATE";
-        String update = "UPDATE prodotto SET disponibilita = disponibilita - ? WHERE id_prodotto = ?";
-        try (PreparedStatement psSel = con.prepareStatement(select);
-             PreparedStatement psUpd = con.prepareStatement(update)) {
+    /**
+     * Toglie dal magazzino i pezzi di ogni riga. La condizione "disponibilita >= ?"
+     * fa sì che l'UPDATE non tocchi nulla se le scorte non bastano: in quel caso
+     * executeUpdate() restituisce 0 e il metodo restituisce false.
+     */
+    private static boolean scalaScorte(Connection con, List<DettaglioOrdine> righe) throws SQLException {
+        String sql = "UPDATE prodotto SET disponibilita = disponibilita - ?"
+                + " WHERE id_prodotto = ? AND disponibilita >= ? AND is_deleted = FALSE";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
             for (DettaglioOrdine d : righe) {
-                psSel.setInt(1, d.getIdProdotto());
-                try (ResultSet rs = psSel.executeQuery()) {
-                    if (!rs.next() || rs.getBoolean("is_deleted")) {
-                        throw new CheckoutException(CheckoutException.Motivo.PRODOTTO_NON_DISPONIBILE, d.getNomeProdotto());
-                    }
-                    if (rs.getInt("disponibilita") < d.getQuantita()) {
-                        throw new CheckoutException(CheckoutException.Motivo.SCORTE_INSUFFICIENTI, rs.getString("nome"));
-                    }
-                    d.setNomeProdotto(rs.getString("nome"));
-                    d.setPrezzoUnitario(rs.getBigDecimal("prezzo"));
-                    d.setIva(rs.getBigDecimal("iva"));
+                ps.setInt(1, d.getQuantita());
+                ps.setInt(2, d.getIdProdotto());
+                ps.setInt(3, d.getQuantita());
+                if (ps.executeUpdate() == 0) {
+                    return false;   // scorte insufficienti (o prodotto eliminato)
                 }
-                psUpd.setInt(1, d.getQuantita());
-                psUpd.setInt(2, d.getIdProdotto());
-                psUpd.executeUpdate();
             }
         }
+        return true;
     }
 
     private static int inserisciOrdine(Connection con, Ordine o) throws SQLException {
@@ -226,13 +189,11 @@ public class OrdineDAO implements GenericDAO<Ordine, Integer> {
 
     // ================================================================== GenericDAO
 
-    /** Same as doSaveCompleto without the total check; business errors become SQLException. */
+    /** Come doSaveCompleto; se le scorte non bastano lancia SQLException. */
     @Override
     public void doSave(Ordine ordine) throws SQLException {
-        try {
-            doSaveCompleto(ordine, null);
-        } catch (CheckoutException e) {
-            throw new SQLException(e.getMessage(), e);
+        if (doSaveCompleto(ordine) == 0) {
+            throw new SQLException("Scorte insufficienti: ordine non salvato");
         }
     }
 

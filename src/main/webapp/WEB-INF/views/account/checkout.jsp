@@ -15,7 +15,6 @@
     @SuppressWarnings("unchecked") List<MetodoPagamento> metodi = (List<MetodoPagamento>) request.getAttribute("metodi");
     @SuppressWarnings("unchecked") Map<String, String> valori = (Map<String, String>) request.getAttribute("valori");
     @SuppressWarnings("unchecked") Map<String, String> errori = (Map<String, String>) request.getAttribute("errori");
-    String token = (String) request.getAttribute("token");
     String ctx = request.getContextPath();
 
     BigDecimal subtotale = carrello.getTotale();
@@ -40,7 +39,6 @@
     <jsp:include page="/WEB-INF/fragments/messages.jsp"/>
 
     <form action="<%= ctx %>/account/checkout" method="post" class="checkout" id="form-checkout" novalidate>
-        <input type="hidden" name="token" value="<%= HtmlUtil.escape(token) %>">
 
         <div class="checkout-main">
             <%-- ============ 1. Address ============ --%>

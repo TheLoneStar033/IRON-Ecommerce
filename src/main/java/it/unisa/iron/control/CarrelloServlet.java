@@ -162,20 +162,26 @@ public class CarrelloServlet extends HttpServlet {
     // ------------------------------------------------------------------ helpers
 
     /**
-     * Reloads every cart line from the DB.
-     * @return true if something had to change (removed product or reduced quantity)
+     * Ricarica dal database ogni prodotto del carrello (prezzo, IVA, scorte).
+     * @return true se qualcosa è cambiato: prodotto eliminato, quantità ridotta,
+     *         prezzo o IVA diversi da quelli che l'utente aveva visto
      */
     public static boolean aggiornaDalDatabase(Carrello carrello) throws SQLException {
         boolean cambiato = false;
         ProdottoDAO dao = new ProdottoDAO();
         for (CarrelloItem item : carrello.getItems()) {
-            int id = item.getProdotto().getIdProdotto();
+            Prodotto vecchio = item.getProdotto();
+            int id = vecchio.getIdProdotto();
             int prima = item.getQuantita();
             Prodotto fresco = dao.doRetrieveByKey(id);
             if (fresco == null || fresco.isEliminato()) {
                 carrello.rimuovi(id);
                 cambiato = true;
-            } else if (!carrello.aggiornaProdotto(fresco) || carrello.getQuantita(id) < prima) {
+                continue;
+            }
+            boolean prezzoCambiato = vecchio.getPrezzo().compareTo(fresco.getPrezzo()) != 0
+                    || vecchio.getIva().compareTo(fresco.getIva()) != 0;
+            if (!carrello.aggiornaProdotto(fresco) || carrello.getQuantita(id) < prima || prezzoCambiato) {
                 cambiato = true;
             }
         }

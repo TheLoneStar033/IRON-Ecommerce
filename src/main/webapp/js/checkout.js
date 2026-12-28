@@ -75,7 +75,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // ---- no double submit (the server also rejects it with a one-time token)
+    // ---- evita il doppio clic: il pulsante si disattiva dopo il primo invio
     form.addEventListener("submit", () => {
         const btn = document.getElementById("btn-conferma");
         btn.disabled = true;

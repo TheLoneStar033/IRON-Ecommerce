@@ -52,8 +52,8 @@ src/main/webapp/
 - Order lines copy name, net unit price and VAT; orders copy the shipping address.
 - Prices: unit price with VAT is rounded to cents first, then multiplied by quantity
   (same rule in Prodotto, Carrello and DettaglioOrdine). VAT = total - taxable amount.
-- Checkout = one JDBC transaction in `OrdineDAO.doSaveCompleto` (lock rows FOR UPDATE, check stock,
-  snapshot prices, decrement stock, insert ordine/dettagli/spedizione/pagamento; rollback on any error).
+- Checkout = one JDBC transaction in `OrdineDAO.doSaveCompleto`: for each line an UPDATE that reduces the stock only if
+  there is enough (`disponibilita >= ?`), then insert ordine/dettagli/spedizione/pagamento, commit; rollback otherwise.
 - Payment is simulated: card data validated (Luhn, expiry, CVV), only the last 4 digits stored.
 
 - Order status rules live in `Ordine.Stato.puoPassareA`: IN_ELABORAZIONE -> SPEDITO | ANNULLATO,
