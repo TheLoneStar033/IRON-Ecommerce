@@ -25,13 +25,13 @@ import it.unisa.iron.model.util.FormatUtil;
 import it.unisa.iron.model.util.Validator;
 
 /**
- * Admin order management (protected by AdminFilter on /admin/*).
+ * Gestione ordini dell'amministratore (protetta da AdminFilter su /admin/*).
  *
  * GET  /admin/ordini?f_da=2026-12-01&amp;f_a=2026-12-31&amp;f_cliente=rossi&amp;f_utente=2&amp;f_stato=SPEDITO
- *      every filter is optional; the list shows count and revenue of the result.
- * POST action=stato, id, statoAttuale (status the admin saw), nuovo (new status), plus the f_* filters:
- *      changes the status following Ordine.Stato rules; ANNULLATO also restocks.
- *      Then redirects back to the same filtered list (Post/Redirect/Get).
+ *      tutti i filtri sono facoltativi; in alto numero di ordini e incasso.
+ * POST action=stato, id, nuovo (nuovo stato), più i filtri f_*:
+ *      cambia lo stato secondo le regole di Ordine.Stato (annullare rimette i prodotti in magazzino)
+ *      e torna alla stessa lista filtrata.
  */
 @WebServlet("/admin/ordini")
 public class OrdiniAdminServlet extends HttpServlet {
@@ -80,33 +80,29 @@ public class OrdiniAdminServlet extends HttpServlet {
             return;
         }
         int id;
-        Ordine.Stato attuale;
         Ordine.Stato nuovo;
         try {
             id = Integer.parseInt(request.getParameter("id"));
-            attuale = Ordine.Stato.valueOf(request.getParameter("statoAttuale"));
             nuovo = Ordine.Stato.valueOf(request.getParameter("nuovo"));
-        } catch (IllegalArgumentException | NullPointerException e) {   // NumberFormatException included
+        } catch (IllegalArgumentException | NullPointerException e) {   // comprende NumberFormatException
             session.setAttribute(SessionKeys.FLASH_ERROR, "Richiesta non valida.");
             response.sendRedirect(target);
             return;
         }
 
-        if (!attuale.puoPassareA(nuovo)) {
-            session.setAttribute(SessionKeys.FLASH_ERROR, "Un ordine " + FormatUtil.stato(attuale).toLowerCase()
-                    + " non può diventare " + FormatUtil.stato(nuovo).toLowerCase() + ".");
-            response.sendRedirect(target);
-            return;
-        }
         try {
-            if (new OrdineDAO().doAggiornaStato(id, attuale, nuovo)) {
-                String msg = nuovo == Ordine.Stato.ANNULLATO
-                        ? "Ordine #" + id + " annullato: i prodotti sono tornati disponibili in magazzino."
-                        : "Ordine #" + id + " aggiornato: " + FormatUtil.stato(nuovo).toLowerCase() + ".";
-                session.setAttribute(SessionKeys.FLASH_SUCCESS, msg);
+            OrdineDAO dao = new OrdineDAO();
+            Ordine ordine = dao.doRetrieveByKey(id);   // lo stato attuale si legge dal database
+            if (ordine == null) {
+                session.setAttribute(SessionKeys.FLASH_ERROR, "Ordine #" + id + " non trovato.");
+            } else if (!ordine.getStato().puoPassareA(nuovo)) {
+                session.setAttribute(SessionKeys.FLASH_ERROR, "Un ordine " + FormatUtil.stato(ordine.getStato()).toLowerCase()
+                        + " non può diventare " + FormatUtil.stato(nuovo).toLowerCase() + ".");
             } else {
-                session.setAttribute(SessionKeys.FLASH_ERROR, "L'ordine #" + id
-                        + " è stato modificato nel frattempo o non esiste: ricarica la pagina e riprova.");
+                dao.doAggiornaStato(id, nuovo);
+                session.setAttribute(SessionKeys.FLASH_SUCCESS, nuovo == Ordine.Stato.ANNULLATO
+                        ? "Ordine #" + id + " annullato: i prodotti sono tornati disponibili in magazzino."
+                        : "Ordine #" + id + " aggiornato: " + FormatUtil.stato(nuovo).toLowerCase() + ".");
             }
         } catch (SQLException e) {
             throw new ServletException("Errore nell'aggiornamento dell'ordine", e);

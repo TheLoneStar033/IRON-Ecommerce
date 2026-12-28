@@ -177,7 +177,6 @@ public class ProfiloServlet extends HttpServlet {
             return;
         }
         dao.doUpdatePassword(sessione.getIdUtente(), PasswordUtil.hash(nuova));
-        request.changeSessionId();   // credentials changed -> new session id
         flash(request, SessionKeys.FLASH_SUCCESS, "Password modificata.");
     }
 

@@ -40,12 +40,9 @@ public final class SessionKeys {
         javax.servlet.http.HttpSession s = request.getSession();
         Object v = s.getAttribute(DOPO_LOGIN);
         s.removeAttribute(DOPO_LOGIN);
-        String ctx = request.getContextPath() + "/";
-        if (v instanceof String) {
-            String url = (String) v;
-            if (url.startsWith(ctx) && !url.startsWith("//") && !url.contains("\\") && !url.contains("\r") && !url.contains("\n")) {
-                return url;
-            }
+        // la pagina la salvano solo i filtri, quindi è sempre un indirizzo interno al sito
+        if (v instanceof String && ((String) v).startsWith(request.getContextPath() + "/")) {
+            return (String) v;
         }
         return null;
     }

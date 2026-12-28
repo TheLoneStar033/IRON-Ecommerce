@@ -1,8 +1,6 @@
 package it.unisa.iron.control;
 
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.sql.SQLException;
 
 import javax.servlet.ServletException;
@@ -18,16 +16,12 @@ import it.unisa.iron.model.Prodotto;
 import it.unisa.iron.model.dao.ProdottoDAO;
 
 /**
- * Session cart, for guests and logged users.
+ * Carrello in sessione, per ospiti e utenti loggati.
  *
- * GET  /carrello  refreshes every line from the DB (price, stock, deleted
- *                 products) and shows the cart page.
- * POST /carrello  action = aggiungi | aggiorna | rimuovi | svuota, then
- *                 redirects (Post/Redirect/Get) with an inline message.
- *
- * After "aggiungi" the user goes back where they were: ritorno = prodotto |
- * catalogo | home. The target URL is rebuilt from known parameters only, never
- * taken from the request as is (no open redirect).
+ * GET  /carrello  ricarica ogni riga dal database (prezzo, scorte, prodotti eliminati)
+ *                 e mostra la pagina del carrello.
+ * POST /carrello  action = aggiungi | aggiorna | rimuovi | svuota, poi redirect
+ *                 (Post/Redirect/Get) con un messaggio.
  */
 @WebServlet("/carrello")
 public class CarrelloServlet extends HttpServlet {
@@ -188,33 +182,11 @@ public class CarrelloServlet extends HttpServlet {
         return cambiato;
     }
 
+    /** Dopo "aggiungi": se l'utente era sulla pagina del prodotto ci torna, altrimenti va al carrello. */
     private static String urlRitorno(HttpServletRequest request, int idProdotto) {
         String ctx = request.getContextPath();
-        String ritorno = request.getParameter("ritorno");
-        if ("prodotto".equals(ritorno)) {
+        if ("prodotto".equals(request.getParameter("ritorno"))) {
             return ctx + "/prodotto?id=" + idProdotto;
-        }
-        if ("home".equals(ritorno)) {
-            return ctx + "/home";
-        }
-        if ("catalogo".equals(ritorno)) {
-            StringBuilder url = new StringBuilder(ctx).append("/catalogo");
-            char sep = '?';
-            Integer categoria = parseInt(request.getParameter("categoria"));
-            if (categoria != null) {
-                url.append(sep).append("categoria=").append(categoria);
-                sep = '&';
-            }
-            String q = request.getParameter("q");
-            if (q != null && !q.trim().isEmpty() && q.length() <= CatalogoServlet.Q_MAX) {
-                url.append(sep).append("q=").append(encode(q.trim()));
-                sep = '&';
-            }
-            String ordine = request.getParameter("ordine");
-            if (ordine != null && ordine.matches("[a-z_]{1,20}")) {
-                url.append(sep).append("ordine=").append(ordine);
-            }
-            return url.toString();
         }
         return ctx + "/carrello";
     }
@@ -224,14 +196,6 @@ public class CarrelloServlet extends HttpServlet {
             return s == null ? null : Integer.valueOf(s.trim());
         } catch (NumberFormatException e) {
             return null;
-        }
-    }
-
-    private static String encode(String s) {
-        try {
-            return URLEncoder.encode(s, "UTF-8");
-        } catch (UnsupportedEncodingException e) {
-            throw new IllegalStateException(e);
         }
     }
 }

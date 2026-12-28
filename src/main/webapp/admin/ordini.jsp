@@ -116,7 +116,6 @@
                             <form action="<%= ctx %>/admin/ordini" method="post" class="inline-form">
                                 <input type="hidden" name="action" value="stato">
                                 <input type="hidden" name="id" value="<%= o.getIdOrdine() %>">
-                                <input type="hidden" name="statoAttuale" value="IN_ELABORAZIONE">
                                 <input type="hidden" name="nuovo" value="SPEDITO">
                                 <%= filtriNascosti(f) %>
                                 <button type="submit" class="btn btn-small btn-primary">Segna spedito</button>
@@ -127,7 +126,6 @@
                                 <form action="<%= ctx %>/admin/ordini" method="post" class="confirm-box" hidden>
                                     <input type="hidden" name="action" value="stato">
                                     <input type="hidden" name="id" value="<%= o.getIdOrdine() %>">
-                                    <input type="hidden" name="statoAttuale" value="IN_ELABORAZIONE">
                                     <input type="hidden" name="nuovo" value="ANNULLATO">
                                     <%= filtriNascosti(f) %>
                                     <span>Annullare l'ordine #<%= o.getIdOrdine() %>? I prodotti torneranno in magazzino.</span>
@@ -139,7 +137,6 @@
                             <form action="<%= ctx %>/admin/ordini" method="post" class="inline-form">
                                 <input type="hidden" name="action" value="stato">
                                 <input type="hidden" name="id" value="<%= o.getIdOrdine() %>">
-                                <input type="hidden" name="statoAttuale" value="SPEDITO">
                                 <input type="hidden" name="nuovo" value="CONSEGNATO">
                                 <%= filtriNascosti(f) %>
                                 <button type="submit" class="btn btn-small btn-primary">Segna consegnato</button>

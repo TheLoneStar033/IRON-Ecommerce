@@ -61,7 +61,6 @@ public class DisponibilitaServlet extends HttpServlet {
 
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
-        response.setHeader("Cache-Control", "no-store");
         try (PrintWriter out = response.getWriter()) {
             out.print("{\"campo\":" + JsonUtil.quote(campo)
                     + ",\"valido\":" + valido

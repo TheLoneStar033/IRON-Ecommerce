@@ -41,8 +41,6 @@ public class AdminFilter implements Filter {
             return;
         }
 
-        // admin pages must never be served from the browser cache after logout
-        response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         chain.doFilter(request, response);
     }
 }

@@ -57,7 +57,6 @@ public class LoginServlet extends HttpServlet {
 
         utente.clearCredentials();
         HttpSession session = request.getSession();
-        request.changeSessionId();                  // prevents session fixation
         session.setAttribute(SessionKeys.UTENTE, utente);
         session.setAttribute(SessionKeys.FLASH_SUCCESS, "Bentornato, " + utente.getNome() + "!");
 

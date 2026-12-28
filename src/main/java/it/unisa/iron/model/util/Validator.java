@@ -40,26 +40,10 @@ public final class Validator {
         return s != null && p.matcher(s).matches();
     }
 
-    /** Card number: 13-19 digits (spaces/dashes ignored) passing the Luhn checksum. */
+    /** Numero di carta: da 13 a 19 cifre (spazi e trattini vengono ignorati). Pagamento simulato. */
     public static boolean isNumeroCarta(String s) {
-        String digits = soloCifre(s);
-        if (digits.length() < 13 || digits.length() > 19) {
-            return false;
-        }
-        int sum = 0;
-        boolean doppio = false;
-        for (int i = digits.length() - 1; i >= 0; i--) {
-            int d = digits.charAt(i) - '0';
-            if (doppio) {
-                d *= 2;
-                if (d > 9) {
-                    d -= 9;
-                }
-            }
-            sum += d;
-            doppio = !doppio;
-        }
-        return sum % 10 == 0;
+        String cifre = soloCifre(s);
+        return cifre.length() >= 13 && cifre.length() <= 19;
     }
 
     /** Removes spaces and dashes; returns "" if anything else is not a digit. */

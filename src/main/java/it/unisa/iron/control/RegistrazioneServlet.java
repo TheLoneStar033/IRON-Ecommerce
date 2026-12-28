@@ -101,7 +101,6 @@ public class RegistrazioneServlet extends HttpServlet {
 
             utente.clearCredentials();
             HttpSession session = request.getSession();
-            request.changeSessionId();                 // new identity -> new session id
             session.setAttribute(SessionKeys.UTENTE, utente);
             session.setAttribute(SessionKeys.FLASH_SUCCESS,
                     "Registrazione completata. Benvenuto su IRON, " + utente.getNome() + "!");

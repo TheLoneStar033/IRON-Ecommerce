@@ -344,25 +344,18 @@ public class OrdineDAO implements GenericDAO<Ordine, Integer> {
     }
 
     /**
-     * Changes the status only if the order is still in the status the admin saw
-     * (prevents two admins overwriting each other) and the change is allowed.
-     * Cancelling goes through doDelete, which also restores the stock.
-     *
-     * @return false if the order is not in statoAttuale any more or the change is not allowed
+     * Cambia lo stato di un ordine. Annullare passa da doDelete, che rimette
+     * anche i prodotti in magazzino. Il controllo "quale cambio è permesso"
+     * lo fa la servlet con Ordine.Stato.puoPassareA.
      */
-    public boolean doAggiornaStato(int idOrdine, Ordine.Stato statoAttuale, Ordine.Stato nuovo) throws SQLException {
-        if (!statoAttuale.puoPassareA(nuovo)) {
-            return false;
-        }
+    public boolean doAggiornaStato(int idOrdine, Ordine.Stato nuovo) throws SQLException {
         if (nuovo == Ordine.Stato.ANNULLATO) {
-            return doDelete(idOrdine);   // only from IN_ELABORAZIONE, restocks in one transaction
+            return doDelete(idOrdine);
         }
         try (Connection con = ds.getConnection();
-             PreparedStatement ps = con.prepareStatement(
-                     "UPDATE ordine SET stato = ? WHERE id_ordine = ? AND stato = ?")) {
+             PreparedStatement ps = con.prepareStatement("UPDATE ordine SET stato = ? WHERE id_ordine = ?")) {
             ps.setString(1, nuovo.name());
             ps.setInt(2, idOrdine);
-            ps.setString(3, statoAttuale.name());
             return ps.executeUpdate() > 0;
         }
     }

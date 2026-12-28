@@ -32,7 +32,6 @@ public class UserFilter implements Filter {
             response.sendRedirect(request.getContextPath() + "/login");
             return;
         }
-        response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         chain.doFilter(request, response);
     }
 }
